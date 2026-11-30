@@ -3,6 +3,8 @@ import { Project } from './Project';
 import { Area } from './Area';
 import { Attachment } from './Attachment';
 
+export type TaskSize = 'S' | 'M' | 'L' | 'XL';
+
 export interface Task {
     id?: number;
     uid?: string;
@@ -10,6 +12,8 @@ export interface Task {
     original_name?: string;
     status: StatusType | number;
     priority?: PriorityType | number;
+    size?: TaskSize | null;
+    can_edit?: boolean;
     due_date?: string;
     defer_until?: string;
     reminder_at?: string;

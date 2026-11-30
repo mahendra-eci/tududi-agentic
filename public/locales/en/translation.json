@@ -734,6 +734,17 @@
     "medium": "Medium",
     "high": "High"
   },
+  "size": {
+    "label": "Size",
+    "unset": "Unset",
+    "s": "S",
+    "m": "M",
+    "l": "L",
+    "xl": "XL",
+    "ariaLabel": "Task size: {{value}}",
+    "saveError": "Failed to save size.",
+    "permissionError": "You don't have permission to edit this task."
+  },
   "status": {
     "notStarted": "Not Started",
     "inProgress": "In Progress",

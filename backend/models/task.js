@@ -206,6 +206,14 @@ module.exports = (sequelize) => {
                 allowNull: true,
                 defaultValue: null,
             },
+            size: {
+                type: DataTypes.STRING,
+                allowNull: true,
+                defaultValue: null,
+                validate: {
+                    isIn: [['S', 'M', 'L', 'XL']],
+                },
+            },
             assigned_to: {
                 type: DataTypes.STRING,
                 allowNull: true,
@@ -348,6 +356,13 @@ module.exports = (sequelize) => {
     Task.HABIT_FLEXIBILITY_MODE = {
         STRICT: 'strict',
         FLEXIBLE: 'flexible',
+    };
+
+    Task.SIZE = {
+        S: 'S',
+        M: 'M',
+        L: 'L',
+        XL: 'XL',
     };
 
     const getPriorityName = (priorityValue) => {

@@ -48,6 +48,7 @@ const {
     buildTaskAttributes,
     buildUpdateAttributes,
 } = require('./core/builders');
+const { parseSize } = require('./core/parsers');
 const { createSubtasks, updateSubtasks } = require('./operations/subtasks');
 const { handleCompletionStatus } = require('./operations/completion');
 const { captureOldValues, logTaskChanges } = require('./utils/logging');
@@ -331,13 +332,15 @@ router.get('/tasks', async (req, res) => {
             tasks: await serializeTasks(
                 paginatedTasks,
                 timezone,
-                serializationOptions
+                serializationOptions,
+                req.currentUser.id
             ),
         };
 
         const serializedGrouped = await serializeGroupedTasks(
             groupedTasks,
-            timezone
+            timezone,
+            req.currentUser.id
         );
         if (serializedGrouped) {
             response.groupedTasks = serializedGrouped;
@@ -363,7 +366,8 @@ router.get('/tasks', async (req, res) => {
             timezone,
             type,
             include_lists,
-            serializationOptions
+            serializationOptions,
+            req.currentUser.id
         );
 
         if (hasPagination) {
@@ -393,7 +397,7 @@ router.get('/tasks/metrics', async (req, res) => {
         const response = await getTaskMetrics(
             req.currentUser.id,
             req.currentUser.timezone,
-            req.query.type
+            req.currentUser.id
         );
 
         res.json(response);
@@ -420,6 +424,14 @@ router.post('/task', async (req, res) => {
 
         if (!name || name.trim() === '') {
             return res.status(400).json({ error: 'Task name is required.' });
+        }
+
+        if (req.body.size !== undefined) {
+            try {
+                parseSize(req.body.size);
+            } catch (error) {
+                return res.status(400).json({ error: error.message });
+            }
         }
 
         const timezone = getSafeTimezone(req.currentUser.timezone);
@@ -507,10 +519,21 @@ router.post('/task', async (req, res) => {
             return res.status(201).json(fallbackTask);
         }
 
+        const taskJson = taskWithAssociations.toJSON
+            ? taskWithAssociations.toJSON()
+            : taskWithAssociations;
+        const allForCanEdit = [taskJson, ...(taskJson.Subtasks || [])];
+        const canEditMap = await permissionsService.batchCanEdit(
+            req.currentUser.id,
+            allForCanEdit
+        );
+
         const serializedTask = await serializeTask(
             taskWithAssociations,
             req.currentUser.timezone,
-            { skipDisplayNameTransform: true }
+            { skipDisplayNameTransform: true },
+            null,
+            canEditMap
         );
 
         res.set({
@@ -543,10 +566,21 @@ router.get('/task/:uid', requireTaskReadAccess, async (req, res) => {
             return res.status(404).json({ error: 'Task not found.' });
         }
 
+        const taskJsonForEdit = task.toJSON ? task.toJSON() : task;
+        const allTasksForEdit = [
+            taskJsonForEdit,
+            ...(taskJsonForEdit.Subtasks || []),
+        ];
+        const canEditMapGet = await permissionsService.batchCanEdit(
+            req.currentUser.id,
+            allTasksForEdit
+        );
         const serializedTask = await serializeTask(
             task,
             req.currentUser.timezone,
-            { skipDisplayNameTransform: true }
+            { skipDisplayNameTransform: true },
+            null,
+            canEditMapGet
         );
 
         res.json(serializedTask);
@@ -592,47 +626,12 @@ router.patch('/task/:uid', requireTaskWriteAccess, async (req, res) => {
         const oldValues = captureOldValues(task);
         const oldStatus = task.status;
 
-        if (update_parent_recurrence && task.recurring_parent_id) {
-            const parentTask = await taskRepository.findByIdAndUser(
-                task.recurring_parent_id,
-                req.currentUser.id
-            );
-
-            if (parentTask) {
-                await parentTask.update({
-                    recurrence_type:
-                        recurrence_type !== undefined
-                            ? recurrence_type
-                            : parentTask.recurrence_type,
-                    recurrence_interval:
-                        recurrence_interval !== undefined
-                            ? recurrence_interval
-                            : parentTask.recurrence_interval,
-                    recurrence_end_date:
-                        recurrence_end_date !== undefined
-                            ? recurrence_end_date
-                            : parentTask.recurrence_end_date,
-                    recurrence_weekday:
-                        recurrence_weekday !== undefined
-                            ? recurrence_weekday
-                            : parentTask.recurrence_weekday,
-                    recurrence_weekdays:
-                        recurrence_weekdays !== undefined
-                            ? recurrence_weekdays
-                            : parentTask.recurrence_weekdays,
-                    recurrence_month_day:
-                        recurrence_month_day !== undefined
-                            ? recurrence_month_day
-                            : parentTask.recurrence_month_day,
-                    recurrence_week_of_month:
-                        recurrence_week_of_month !== undefined
-                            ? recurrence_week_of_month
-                            : parentTask.recurrence_week_of_month,
-                    completion_based:
-                        completion_based !== undefined
-                            ? completion_based
-                            : parentTask.completion_based,
-                });
+        // Validate size before any writes
+        if (req.body.size !== undefined) {
+            try {
+                parseSize(req.body.size);
+            } catch (error) {
+                return res.status(400).json({ error: error.message });
             }
         }
 
@@ -806,6 +805,51 @@ router.patch('/task/:uid', requireTaskWriteAccess, async (req, res) => {
             }
         }
 
+        // Write recurring parent after all validations
+        if (update_parent_recurrence && task.recurring_parent_id) {
+            const parentTask = await taskRepository.findByIdAndUser(
+                task.recurring_parent_id,
+                req.currentUser.id
+            );
+
+            if (parentTask) {
+                await parentTask.update({
+                    recurrence_type:
+                        recurrence_type !== undefined
+                            ? recurrence_type
+                            : parentTask.recurrence_type,
+                    recurrence_interval:
+                        recurrence_interval !== undefined
+                            ? recurrence_interval
+                            : parentTask.recurrence_interval,
+                    recurrence_end_date:
+                        recurrence_end_date !== undefined
+                            ? recurrence_end_date
+                            : parentTask.recurrence_end_date,
+                    recurrence_weekday:
+                        recurrence_weekday !== undefined
+                            ? recurrence_weekday
+                            : parentTask.recurrence_weekday,
+                    recurrence_weekdays:
+                        recurrence_weekdays !== undefined
+                            ? recurrence_weekdays
+                            : parentTask.recurrence_weekdays,
+                    recurrence_month_day:
+                        recurrence_month_day !== undefined
+                            ? recurrence_month_day
+                            : parentTask.recurrence_month_day,
+                    recurrence_week_of_month:
+                        recurrence_week_of_month !== undefined
+                            ? recurrence_week_of_month
+                            : parentTask.recurrence_week_of_month,
+                    completion_based:
+                        completion_based !== undefined
+                            ? completion_based
+                            : parentTask.completion_based,
+                });
+            }
+        }
+
         console.log('[routes.js] Before task.update - taskAttributes:', {
             status: taskAttributes.status,
             completed_at: taskAttributes.completed_at,
@@ -893,10 +937,24 @@ router.patch('/task/:uid', requireTaskWriteAccess, async (req, res) => {
             include: TASK_INCLUDES_WITH_SUBTASKS,
         });
 
+        const patchTaskJson = taskWithAssociations.toJSON
+            ? taskWithAssociations.toJSON()
+            : taskWithAssociations;
+        const patchAllForEdit = [
+            patchTaskJson,
+            ...(patchTaskJson.Subtasks || []),
+        ];
+        const patchCanEditMap = await permissionsService.batchCanEdit(
+            req.currentUser.id,
+            patchAllForEdit
+        );
+
         const serializedTask = await serializeTask(
             taskWithAssociations,
             req.currentUser.timezone,
-            { skipDisplayNameTransform: true }
+            { skipDisplayNameTransform: true },
+            null,
+            patchCanEditMap
         );
 
         res.json(serializedTask);

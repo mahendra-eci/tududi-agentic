@@ -4,6 +4,37 @@ import { useTranslation } from 'react-i18next';
 import { Task } from '../../../entities/Task';
 import TaskPriorityIcon from '../../Shared/Icons/TaskPriorityIcon';
 import { toggleTaskCompletion } from '../../../utils/tasksService';
+import SizeDropdown from '../../Shared/SizeDropdown';
+import { useSizeUpdate } from '../../../hooks/useSizeUpdate';
+
+/** Size control for a single persisted subtask row */
+const SubtaskSizeControl: React.FC<{
+    subtask: Task;
+    onSubtaskUpdate?: (subtask: Task) => Promise<void>;
+    onUpdateLocal: (updated: Task) => void;
+}> = ({ subtask, onSubtaskUpdate, onUpdateLocal }) => {
+    const { pendingSize, handleSizeChange } = useSizeUpdate(subtask, {
+        onTaskUpdate: (updated) => {
+            onUpdateLocal(updated);
+            onSubtaskUpdate?.(updated);
+        },
+    });
+    const canEdit = subtask.can_edit !== false;
+    return (
+        <div
+            onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
+            onKeyDown={(e) => { e.stopPropagation(); }}
+            onMouseDown={(e) => { e.stopPropagation(); }}
+        >
+            <SizeDropdown
+                value={pendingSize}
+                onChange={handleSizeChange}
+                readOnly={!canEdit}
+                compact
+            />
+        </div>
+    );
+};
 
 interface TaskSubtasksSectionProps {
     parentTaskId: number;
@@ -247,16 +278,30 @@ const TaskSubtasksSection: React.FC<TaskSubtasksSectionProps> = ({
                                             {subtask.name}
                                         </span>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            handleDeleteSubtask(index)
-                                        }
-                                        className="p-1 text-red-500 hover:text-red-700 dark:hover:text-red-400"
-                                        title={t('actions.delete', 'Delete')}
-                                    >
-                                        <TrashIcon className="h-4 w-4" />
-                                    </button>
+                                    <div className="flex items-center gap-2 flex-shrink-0">
+                                        {subtask.uid && (
+                                            <SubtaskSizeControl
+                                                subtask={subtask}
+                                                onSubtaskUpdate={onSubtaskUpdate}
+                                                onUpdateLocal={(updated) => {
+                                                    const updatedSubtasks = subtasks.map((s, i) =>
+                                                        i === index ? { ...s, ...updated } : s
+                                                    );
+                                                    onSubtasksChange(updatedSubtasks);
+                                                }}
+                                            />
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                handleDeleteSubtask(index)
+                                            }
+                                            className="p-1 text-red-500 hover:text-red-700 dark:hover:text-red-400"
+                                            title={t('actions.delete', 'Delete')}
+                                        >
+                                            <TrashIcon className="h-4 w-4" />
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </div>

@@ -90,6 +90,14 @@ class TaskRepository {
         });
     }
 
+    async findChildrenByParent(parentTaskId, options = {}) {
+        const { where = {}, ...restOptions } = options;
+        return await this.model.findAll({
+            where: { parent_task_id: parentTaskId, ...where },
+            ...restOptions,
+        });
+    }
+
     async findByUidOnly(uid, options = {}) {
         return await this.model.findOne({
             where: { uid },

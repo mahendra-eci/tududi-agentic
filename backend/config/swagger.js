@@ -90,6 +90,18 @@ const options = {
                             enum: ['low', 'medium', 'high'],
                             description: 'Task priority',
                         },
+                        size: {
+                            type: 'string',
+                            enum: ['S', 'M', 'L', 'XL'],
+                            nullable: true,
+                            description:
+                                'Task size estimate. Null means Unset. Must be exactly one of S, M, L, XL (case-sensitive). In a parent create/update payload, subtasks[].size is accepted but ignored.',
+                        },
+                        can_edit: {
+                            type: 'boolean',
+                            description:
+                                'Whether the authenticated viewer may edit this task. Absent on responses from surfaces that do not compute edit access (search, MCP). Missing can_edit should be treated as editable (fail-open). Only can_edit === false indicates read-only.',
+                        },
                         due_date: {
                             type: 'string',
                             format: 'date-time',

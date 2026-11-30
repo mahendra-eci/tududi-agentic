@@ -17,6 +17,8 @@ import { fetchSubtasks } from '../../utils/tasksService';
 import { isTaskCompleted, isTaskInProgress } from '../../constants/taskStatus';
 import TaskStatusControl from './TaskStatusControl';
 import { parseDateString, getTodayDateString, getTomorrowDateString, getYesterdayDateString } from '../../utils/dateUtils';
+import SizeDropdown from '../Shared/SizeDropdown';
+import { useSizeUpdate } from '../../hooks/useSizeUpdate';
 
 const tagColorStyle = (color?: string): React.CSSProperties | undefined => {
     if (!color) return undefined;
@@ -24,6 +26,31 @@ const tagColorStyle = (color?: string): React.CSSProperties | undefined => {
     const g = parseInt(color.slice(3, 5), 16);
     const b = parseInt(color.slice(5, 7), 16);
     return { backgroundColor: `rgba(${r}, ${g}, ${b}, 0.2)`, color };
+};
+
+/** Inline size badge / dropdown used inside a task row */
+const SizeControlInline: React.FC<{
+    task: Task;
+    onTaskUpdate?: (task: Task) => Promise<void>;
+}> = ({ task, onTaskUpdate }) => {
+    const { pendingSize, handleSizeChange } = useSizeUpdate(task, {
+        onTaskUpdate,
+    });
+    const canEdit = task.can_edit !== false;
+    return (
+        <div
+            onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
+            onKeyDown={(e) => { e.stopPropagation(); }}
+            onMouseDown={(e) => { e.stopPropagation(); }}
+        >
+            <SizeDropdown
+                value={pendingSize}
+                onChange={handleSizeChange}
+                readOnly={!canEdit}
+                compact
+            />
+        </div>
+    );
 };
 
 interface TaskHeaderProps {
@@ -415,7 +442,10 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
                     </div>
                 </div>
                 {!isUpcomingView && !task.habit_mode && !hideStatusControl && onToggleCompletion && (
-                    <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center z-[1]">
+                    <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-2 z-[1]">
+                        {!isKanbanView && (
+                            <SizeControlInline task={task} onTaskUpdate={onTaskUpdate} />
+                        )}
                         <TaskStatusControl
                             task={task}
                             onToggleCompletion={onToggleCompletion}
@@ -644,8 +674,15 @@ const SubtasksDisplay: React.FC<SubtasksDisplayProps> = ({
                                     </span>
                                 </div>
 
-                                {/* Right side - Status indicator */}
-                                <div className="flex items-center space-x-1">
+                                {/* Right side - size + status indicator */}
+                                <div className="flex items-center space-x-2">
+                                    <div
+                                        onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
+                                        onKeyDown={(e) => { e.stopPropagation(); }}
+                                        onMouseDown={(e) => { e.stopPropagation(); }}
+                                    >
+                                        <SizeControlInline task={subtask} />
+                                    </div>
                                     {isTaskCompleted(subtask.status) ? (
                                         <span className="text-xs text-green-600 dark:text-green-400">
                                             ✓

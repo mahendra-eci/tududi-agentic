@@ -8,6 +8,7 @@ const {
     getTaskTodayMoveCounts,
 } = require('../taskEventService');
 const taskRepository = require('../repository');
+const { batchCanEdit } = require('../../../services/permissionsService');
 
 // Sort tags alphabetically by name (case-insensitive)
 function sortTags(tags) {
@@ -21,7 +22,8 @@ async function serializeTask(
     task,
     userTimezone = 'UTC',
     options = {},
-    moveCountMap = null
+    moveCountMap = null,
+    canEditMap = null
 ) {
     if (!task) {
         throw new Error('Task is null or undefined');
@@ -77,6 +79,9 @@ async function serializeTask(
         recurringParentUid = parentTask?.uid || null;
     }
 
+    const canEdit =
+        canEditMap !== null ? canEditMap.get(taskJson.uid) : undefined;
+
     return {
         ...taskWithoutSubtasks,
         name: displayName,
@@ -104,24 +109,33 @@ async function serializeTask(
               }
             : null,
         subtasks: Subtasks
-            ? Subtasks.map((subtask) => ({
-                  ...subtask,
-                  uid: subtask.uid,
-                  tags: sortTags(subtask.Tags),
-                  due_date: processDueDateForResponse(
-                      subtask.due_date,
-                      safeTimezone
-                  ),
-                  defer_until: processDeferUntilForResponse(
-                      subtask.defer_until,
-                      safeTimezone
-                  ),
-                  completed_at: subtask.completed_at
-                      ? subtask.completed_at instanceof Date
-                          ? subtask.completed_at.toISOString()
-                          : new Date(subtask.completed_at).toISOString()
-                      : null,
-              }))
+            ? Subtasks.map((subtask) => {
+                  const subtaskCanEdit =
+                      canEditMap !== null
+                          ? canEditMap.get(subtask.uid)
+                          : undefined;
+                  return {
+                      ...subtask,
+                      uid: subtask.uid,
+                      tags: sortTags(subtask.Tags),
+                      due_date: processDueDateForResponse(
+                          subtask.due_date,
+                          safeTimezone
+                      ),
+                      defer_until: processDeferUntilForResponse(
+                          subtask.defer_until,
+                          safeTimezone
+                      ),
+                      completed_at: subtask.completed_at
+                          ? subtask.completed_at instanceof Date
+                              ? subtask.completed_at.toISOString()
+                              : new Date(subtask.completed_at).toISOString()
+                          : null,
+                      ...(subtaskCanEdit !== undefined
+                          ? { can_edit: subtaskCanEdit }
+                          : {}),
+                  };
+              })
             : [],
         completed_at: task.completed_at
             ? task.completed_at instanceof Date
@@ -129,10 +143,16 @@ async function serializeTask(
                 : new Date(task.completed_at).toISOString()
             : null,
         today_move_count: todayMoveCount,
+        ...(canEdit !== undefined ? { can_edit: canEdit } : {}),
     };
 }
 
-async function serializeTasks(tasks, userTimezone = 'UTC', options = {}) {
+async function serializeTasks(
+    tasks,
+    userTimezone = 'UTC',
+    options = {},
+    viewerUserId = null
+) {
     if (!tasks || tasks.length === 0) {
         return [];
     }
@@ -140,9 +160,23 @@ async function serializeTasks(tasks, userTimezone = 'UTC', options = {}) {
     const taskIds = tasks.map((task) => task.id);
     const moveCountMap = await getTaskTodayMoveCounts(taskIds);
 
+    let canEditMap = null;
+    if (viewerUserId !== null && viewerUserId !== undefined) {
+        // Collect all tasks including nested subtasks for batch access check
+        const allTasks = [];
+        for (const task of tasks) {
+            const taskJson = task.toJSON ? task.toJSON() : task;
+            allTasks.push(taskJson);
+            if (taskJson.Subtasks) {
+                allTasks.push(...taskJson.Subtasks);
+            }
+        }
+        canEditMap = await batchCanEdit(viewerUserId, allTasks);
+    }
+
     return await Promise.all(
         tasks.map((task) =>
-            serializeTask(task, userTimezone, options, moveCountMap)
+            serializeTask(task, userTimezone, options, moveCountMap, canEditMap)
         )
     );
 }
