@@ -42,8 +42,14 @@ async function getSubtasks(parentTaskId, userId, timezone) {
         }
     );
 
+    const { batchCanEdit } = require('../../../services/permissionsService');
+    const subtaskJsons = subtasks.map((s) => (s.toJSON ? s.toJSON() : s));
+    const canEditMap = await batchCanEdit(userId, subtaskJsons);
+
     const serializedSubtasks = await Promise.all(
-        subtasks.map((subtask) => serializeTask(subtask, timezone))
+        subtasks.map((subtask, i) =>
+            serializeTask(subtask, timezone, {}, null, canEditMap)
+        )
     );
 
     return { error: null, subtasks: serializedSubtasks };
@@ -84,7 +90,9 @@ async function createSubtasks(parentTaskId, subtasks, userId) {
 async function updateSubtasks(taskId, subtasks, userId) {
     if (!subtasks || !Array.isArray(subtasks)) return;
 
-    const existingSubtasks = await taskRepository.findChildren(taskId, userId);
+    // Use parent-level authorization: access to the parent task (enforced by route
+    // middleware) grants access to its subtasks, regardless of subtask owner.
+    const existingSubtasks = await taskRepository.findChildrenByParent(taskId);
 
     const subtasksToKeep = subtasks.filter((s) => s.id && !s.isNew);
     const subtasksToDelete = existingSubtasks.filter(
@@ -112,10 +120,11 @@ async function updateSubtasks(taskId, subtasks, userId) {
             );
         }
 
+        // Delete by parent_task_id (not user_id) to support collaborators
         await taskRepository.destroyMany({
             where: {
                 id: subtasksToDelete.map((s) => s.id),
-                user_id: userId,
+                parent_task_id: taskId,
             },
         });
     }
@@ -160,7 +169,7 @@ async function updateSubtasks(taskId, subtasks, userId) {
             }
 
             return taskRepository.bulkUpdate(updateData, {
-                where: { id: subtask.id, user_id: userId },
+                where: { id: subtask.id, parent_task_id: taskId },
             });
         });
 

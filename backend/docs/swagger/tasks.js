@@ -184,6 +184,14 @@
  *                       type: string
  *                       enum: [pending, completed, archived]
  *                 description: Array of subtasks to create with this task
+ *               size:
+ *                 type: string
+ *                 enum: [S, M, L, XL]
+ *                 nullable: true
+ *                 description: >
+ *                   Task size estimate. Omit to leave size unchanged (update) or start as null (create).
+ *                   Pass null to clear. Must be exactly one of S, M, L, XL (case-sensitive); any other
+ *                   value returns 400. subtasks[].size inside this payload is accepted but ignored.
  *               recurrence_type:
  *                 type: string
  *                 enum: [none, daily, weekly, monthly, yearly]
@@ -317,6 +325,14 @@
  *               today:
  *                 type: boolean
  *                 description: Add/remove task from today's plan
+ *               size:
+ *                 type: string
+ *                 enum: [S, M, L, XL]
+ *                 nullable: true
+ *                 description: >
+ *                   Task size estimate. Omit to leave size unchanged.
+ *                   Pass null to clear. Must be exactly one of S, M, L, XL (case-sensitive).
+ *                   subtasks[].size inside this payload is accepted but ignored.
  *               recurrence_type:
  *                 type: string
  *                 enum: [none, daily, weekly, monthly, yearly]

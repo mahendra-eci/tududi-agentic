@@ -18,6 +18,24 @@ import BackButton from '../../Shared/BackButton';
 import { formatDateTime } from '../../../utils/dateUtils';
 import TaskStatusControl from '../TaskStatusControl';
 import { getStatusValue } from '../../../constants/taskStatus';
+import SizeDropdown from '../../Shared/SizeDropdown';
+import { useSizeUpdate } from '../../../hooks/useSizeUpdate';
+
+/** Size control used in the details header */
+const SizeControlDetails: React.FC<{ task: Task }> = ({ task }) => {
+    const { pendingSize, handleSizeChange } = useSizeUpdate(task);
+    const canEdit = task.can_edit !== false;
+    return (
+        <div className="flex-shrink-0">
+            <SizeDropdown
+                value={pendingSize}
+                onChange={handleSizeChange}
+                readOnly={!canEdit}
+                compact={false}
+            />
+        </div>
+    );
+};
 
 interface TaskDetailsHeaderProps {
     task: Task;
@@ -485,6 +503,9 @@ const TaskDetailsHeader: React.FC<TaskDetailsHeaderProps> = ({
                                                 </div>
                                             )}
                                         </div>
+
+                                        {/* Size Dropdown - Next to priority */}
+                                        <SizeControlDetails task={task} />
 
                                         {/* Past Due Badge - Right of priority button */}
                                         {showPastDueBadge && (

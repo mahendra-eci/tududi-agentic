@@ -31,12 +31,21 @@ async function buildGroupedTasks(
     );
 }
 
-async function serializeGroupedTasks(groupedTasks, timezone) {
+async function serializeGroupedTasks(
+    groupedTasks,
+    timezone,
+    viewerUserId = null
+) {
     if (!groupedTasks) return null;
 
     const serialized = {};
     for (const [groupName, groupTasks] of Object.entries(groupedTasks)) {
-        serialized[groupName] = await serializeTasks(groupTasks, timezone);
+        serialized[groupName] = await serializeTasks(
+            groupTasks,
+            timezone,
+            {},
+            viewerUserId
+        );
     }
     return serialized;
 }
@@ -47,7 +56,8 @@ async function addDashboardLists(
     timezone,
     queryType,
     includeLists,
-    serializationOptions
+    serializationOptions,
+    viewerUserId = null
 ) {
     if (queryType !== 'today' || includeLists !== 'true') {
         return;
@@ -72,7 +82,8 @@ async function addDashboardLists(
         serializedLists[key] = await serializeTasks(
             metricsData[metricsKey],
             timezone,
-            serializationOptions
+            serializationOptions,
+            viewerUserId
         );
     }
 
